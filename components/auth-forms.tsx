@@ -9,7 +9,6 @@ import {
   hasDigit,
   hasSpecial,
   hasUppercase,
-  isWeakPattern,
   MIN_PASSWORD_LENGTH,
 } from "@/lib/password";
 import { cn } from "@/lib/utils";
@@ -153,12 +152,11 @@ export function ChangePasswordForm({ action }: { action: Action }) {
   const [pw, setPw] = useState("");
   const [again, setAgain] = useState("");
   const lenOk = pw.length >= MIN_PASSWORD_LENGTH;
-  const patternOk = pw.length > 0 && !isWeakPattern(pw);
   const sameOk = again.length > 0 && pw === again;
   const upperOk = hasUppercase(pw);
   const digitOk = hasDigit(pw);
   const specialOk = hasSpecial(pw);
-  const ready = lenOk && upperOk && digitOk && specialOk && patternOk && sameOk;
+  const ready = lenOk && upperOk && digitOk && specialOk && sameOk;
 
   return (
     <form action={formAction} className="space-y-5">
@@ -188,7 +186,6 @@ export function ChangePasswordForm({ action }: { action: Action }) {
           <Rule ok={upperOk}>Minimal 1 huruf kapital (A-Z)</Rule>
           <Rule ok={digitOk}>Minimal 1 angka (0-9)</Rule>
           <Rule ok={specialOk}>Minimal 1 karakter khusus, mis. ! @ # $ %</Rule>
-          <Rule ok={patternOk}>Bukan angka berurutan atau kata umum</Rule>
           <Rule ok={sameOk}>Kedua isian sama</Rule>
         </ul>
         <p className="text-muted-foreground text-base">
