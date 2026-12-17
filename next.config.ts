@@ -12,7 +12,7 @@ const csp = [
   "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://res.cloudinary.com",
   "connect-src 'self' https://api.cloudinary.com https://challenges.cloudflare.com",
   "frame-src https://challenges.cloudflare.com",
-  "media-src 'self' blob:",
+  "media-src 'self' blob: mediastream:",
   "worker-src 'self' blob:",
   "font-src 'self' data:",
   "object-src 'none'",

@@ -18,6 +18,7 @@ import { LocationCheck } from "@/components/location-check";
 import type { MapLocation } from "@/components/presence-map";
 import { getGpsFix } from "@/lib/client-geo";
 import { enqueueAttendance, isNetworkError } from "@/lib/offline-queue";
+import { staleDeployNotice } from "@/lib/stale-deploy";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -91,7 +92,10 @@ export function AttendancePanel({
               "Tidak ada koneksi. Presensi pulang tersimpan di HP dan akan dikirim otomatis saat sinyal kembali.",
           });
         } else {
-          setNotice({ ok: false, message: (e as Error).message });
+          setNotice({
+            ok: false,
+            message: staleDeployNotice(e) ?? (e as Error).message,
+          });
         }
       }
     });

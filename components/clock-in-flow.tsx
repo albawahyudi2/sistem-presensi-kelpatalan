@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getDeviceId } from "@/lib/device-id";
 import { submitAttendance } from "@/app/attendance-actions";
-import { Camera, MapPin, TriangleAlert } from "lucide-react";
+import { Camera, MapPin, RefreshCw, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getGpsFix, type GpsFix } from "@/lib/client-geo";
 import { detectFaces, hasFace, loadFaceDetector } from "@/lib/face-detector";
@@ -12,6 +12,17 @@ import { laplacianVariance, SHARPNESS_WIDTH, toGray } from "@/lib/sharpness";
 import type { FaceDetector } from "@mediapipe/tasks-vision";
 import { uploadToCloudinary } from "@/lib/client-upload";
 import { enqueueAttendance, isNetworkError } from "@/lib/offline-queue";
+import { staleDeployNotice } from "@/lib/stale-deploy";
+import {
+  BAD_STREAK_TO_RESTART,
+  HEALTH_INTERVAL_MS,
+  MAX_AUTO_RESTARTS,
+  frameStats,
+  judgeCameraHealth,
+  restartDelayMs,
+  shouldRestart,
+  type FrameStats,
+} from "@/lib/camera-health";
 
 type Step = "locating" | "camera" | "preview" | "sending";
 type Props = {
@@ -155,6 +166,18 @@ export function ClockInFlow({
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [step, setStep] = useState<Step>("locating");
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  // Safari iPhone kadang tidak memutar video otomatis (layar hitam walau kamera
+  // menyala): bila itu terjadi, pegawai diberi tombol ketuk untuk memulai.
+  const [needsTap, setNeedsTap] = useState(false);
+  // Pemulihan kamera otomatis: "reconnecting" saat menyambung ulang, "failed" bila
+  // percobaan otomatis habis (pegawai dapat menekan Muat ulang kamera).
+  const [camStatus, setCamStatus] = useState<"ok" | "reconnecting" | "failed">(
+    "ok",
+  );
+  const restartsRef = useRef(0);
+  const restartingRef = useRef(false);
+  const busyRef = useRef(false); // sedang memotret: jangan putus kamera
   const [fix, setFix] = useState<GpsFix | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
@@ -176,26 +199,39 @@ export function ClockInFlow({
   async function startCamera() {
     setError(null);
     stopCamera(); // mencegah dua aliran kamera bertumpuk (play() terputus -> AbortError)
+    const facingMode = category === "HADIR" ? "user" : "environment";
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: category === "HADIR" ? "user" : "environment",
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-        },
-        audio: false,
-      });
-      streamRef.current = stream;
+      let media: MediaStream;
+      try {
+        media = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: facingMode },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+          audio: false,
+        });
+      } catch (e) {
+        // Sebagian HP menolak ukuran/arah yang diminta: coba tanpa syarat.
+        if ((e as DOMException).name !== "OverconstrainedError") throw e;
+        media = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false,
+        });
+      }
+      streamRef.current = media;
+      setNeedsTap(false);
+      setCamStatus("ok");
+      setStream(media);
       setStep("camera");
-      requestAnimationFrame(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          videoRef.current.play().catch(() => {});
-        }
-      });
-    } catch {
+    } catch (e) {
+      const name = (e as DOMException).name;
       setError(
-        "Kamera tidak dapat dibuka. Izinkan akses kamera lalu coba lagi.",
+        name === "NotAllowedError"
+          ? "Izin kamera ditolak. Aktifkan kamera untuk situs ini di pengaturan peramban, lalu coba lagi."
+          : name === "NotReadableError"
+            ? "Kamera sedang dipakai aplikasi lain. Tutup aplikasi itu, lalu coba lagi."
+            : "Kamera tidak dapat dibuka. Izinkan akses kamera lalu coba lagi.",
       );
     }
   }
@@ -222,6 +258,138 @@ export function ClockInFlow({
     return stopCamera;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Pasang aliran kamera ke <video> setelah elemennya tampil. Atribut dipasang
+  // eksplisit karena Safari iPhone mensyaratkan muted + playsinline untuk memutar
+  // otomatis, lalu diputar ulang saat metadata siap (bila ditolak: tombol ketuk).
+  useEffect(() => {
+    const video = videoRef.current;
+    if (step !== "camera" || !video || !stream) return;
+    video.muted = true;
+    video.setAttribute("muted", "");
+    video.setAttribute("playsinline", "");
+    video.setAttribute("webkit-playsinline", "");
+    video.srcObject = stream;
+    let alive = true;
+    const play = () =>
+      video
+        .play()
+        .then(() => alive && setNeedsTap(false))
+        .catch(() => alive && setNeedsTap(true));
+    video.addEventListener("loadedmetadata", play);
+    void play();
+    const watchdog = setTimeout(() => {
+      if (alive && (video.paused || !video.videoWidth)) setNeedsTap(true);
+    }, 2000);
+    return () => {
+      alive = false;
+      clearTimeout(watchdog);
+      video.removeEventListener("loadedmetadata", play);
+    };
+  }, [step, stream]);
+
+  // Matikan lalu nyalakan ulang kamera. Otomatis: dibatasi MAX_AUTO_RESTARTS kali.
+  // Manual (tombol): jatah percobaan otomatis diisi ulang.
+  async function restartCamera(manual = false) {
+    if (restartingRef.current) return;
+    restartingRef.current = true;
+    if (manual) restartsRef.current = 0;
+    const attempt = restartsRef.current;
+    if (!manual) restartsRef.current += 1;
+    setCamStatus("reconnecting");
+    setNeedsTap(false);
+    stopCamera();
+    await new Promise((r) =>
+      setTimeout(r, restartDelayMs(manual ? 0 : attempt)),
+    );
+    try {
+      await startCamera();
+    } finally {
+      restartingRef.current = false;
+    }
+  }
+
+  // Pemeriksa kesehatan kamera: tiap detik menilai apakah aliran masih hidup,
+  // gambar bergerak, dan tidak hitam rata. Juga memulihkan kamera saat pegawai
+  // kembali dari aplikasi lain (iPhone sering mematikan kamera di latar belakang).
+  useEffect(() => {
+    if (step !== "camera" || !stream) return;
+    const track = stream.getVideoTracks()[0];
+    const canvas = document.createElement("canvas");
+    canvas.width = 32;
+    canvas.height = 24;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    let streak = 0;
+    let lastTime = -1;
+    let lastStats: FrameStats | null = null;
+
+    const sample = (v: HTMLVideoElement): FrameStats | null => {
+      if (!ctx || !v.videoWidth) return null;
+      try {
+        ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+        return frameStats(
+          ctx.getImageData(0, 0, canvas.width, canvas.height).data,
+        );
+      } catch {
+        return null; // bingkai tak terbaca: jangan dianggap rusak
+      }
+    };
+
+    const tick = () => {
+      const v = videoRef.current;
+      if (!v || restartingRef.current || busyRef.current) return;
+      const stats = sample(v);
+      // Bergerak bila waktu video maju ATAU isi bingkai berubah (derau sensor),
+      // agar peramban yang currentTime-nya diam tidak dikira beku.
+      const advanced =
+        v.currentTime !== lastTime ||
+        !stats ||
+        !lastStats ||
+        Math.abs(stats.mean - lastStats.mean) > 0.01 ||
+        stats.range !== lastStats.range;
+      lastTime = v.currentTime;
+      lastStats = stats;
+      const health = judgeCameraHealth({
+        trackEnded: track?.readyState === "ended",
+        hasSize: v.videoWidth > 0,
+        playing: !v.paused,
+        advanced,
+        stats,
+      });
+      streak = health === "ok" || health === "paused" ? 0 : streak + 1;
+      if (shouldRestart(health, streak, restartsRef.current)) {
+        void restartCamera();
+      } else if (
+        streak >= BAD_STREAK_TO_RESTART &&
+        restartsRef.current >= MAX_AUTO_RESTARTS
+      ) {
+        setCamStatus("failed");
+      } else if (health === "ok") {
+        setCamStatus("ok");
+      }
+    };
+
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      const v = videoRef.current;
+      if (v?.paused && track?.readyState === "live") {
+        v.play().catch(() => setNeedsTap(true));
+      }
+      tick();
+    };
+
+    const timer = setInterval(tick, HEALTH_INTERVAL_MS);
+    track?.addEventListener("ended", tick);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(timer);
+      track?.removeEventListener("ended", tick);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+    // restartCamera sengaja tidak dijadikan dependensi: pemeriksa dipasang ulang
+    // hanya saat aliran kamera berganti.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, stream]);
 
   // Deteksi wajah dimuat di latar belakang selama GPS dicari. Bila gagal dimuat,
   // pegawai tetap bisa memotret dengan tombol manual.
@@ -299,6 +467,7 @@ export function ClockInFlow({
     if (!videoRef.current || !fix || checking) return;
     setError(null);
     setChecking(true);
+    busyRef.current = true;
     try {
       if (await faceMissing(videoRef.current)) {
         setError(
@@ -330,11 +499,13 @@ export function ClockInFlow({
     } catch (e) {
       setError((e as Error).message);
     } finally {
+      busyRef.current = false;
       setChecking(false);
     }
   }
 
   async function retake() {
+    restartsRef.current = 0;
     setBlob(null);
     setFaceHint(null);
     setFaceOk(false);
@@ -375,7 +546,7 @@ export function ClockInFlow({
         });
         return;
       }
-      setError((e as Error).message);
+      setError(staleDeployNotice(e) ?? (e as Error).message);
       setStep("preview");
     }
   }
@@ -442,10 +613,41 @@ export function ClockInFlow({
           <div className="relative mx-auto aspect-[3/4] w-full max-w-sm overflow-hidden rounded-3xl bg-black">
             <video
               ref={videoRef}
+              autoPlay
               playsInline
               muted
-              className={`h-full w-full object-cover ${category === "HADIR" ? "-scale-x-100" : ""}`}
+              // Cermin lewat transform biasa (bukan properti scale) agar aman di Safari.
+              style={
+                category === "HADIR" ? { transform: "scaleX(-1)" } : undefined
+              }
+              className="h-full w-full object-cover"
             />
+            {needsTap && camStatus !== "reconnecting" && (
+              <button
+                type="button"
+                onClick={() => {
+                  void videoRef.current
+                    ?.play()
+                    .then(() => setNeedsTap(false))
+                    .catch(() => setNeedsTap(true));
+                }}
+                className="bg-primary text-primary-foreground absolute inset-x-6 top-1/2 -translate-y-1/2 rounded-2xl px-4 py-4 text-lg font-bold"
+              >
+                Ketuk untuk mengaktifkan kamera
+              </button>
+            )}
+            {camStatus === "reconnecting" && (
+              <div
+                role="status"
+                className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/70 px-6 text-center text-lg font-bold text-white"
+              >
+                <RefreshCw
+                  className="size-9 motion-safe:animate-spin"
+                  aria-hidden
+                />
+                Menyambungkan ulang kamera...
+              </div>
+            )}
             {category === "HADIR" && (
               <div className="pointer-events-none absolute inset-x-[12%] inset-y-[8%] rounded-[50%] border-4 border-white/85" />
             )}
@@ -461,6 +663,25 @@ export function ClockInFlow({
                   "Posisikan wajah di dalam bingkai, lalu tekan Ambil Foto.")
                 : "Posisikan wajah di dalam bingkai, lalu tekan Ambil Foto."}
           </p>
+          {camStatus === "failed" && (
+            <p
+              role="alert"
+              className="bg-warning-soft text-warning flex items-start gap-3 rounded-2xl p-4 text-base font-semibold"
+            >
+              <TriangleAlert className="mt-0.5 size-6 shrink-0" aria-hidden />
+              Kamera belum menampilkan gambar. Pastikan lensa tidak tertutup dan
+              kamera tidak dipakai aplikasi lain, lalu tekan Muat ulang kamera.
+            </p>
+          )}
+          <Button
+            variant="outline"
+            className="w-full"
+            onClick={() => void restartCamera(true)}
+            disabled={checking || camStatus === "reconnecting"}
+          >
+            <RefreshCw className="size-5" aria-hidden />
+            Muat ulang kamera
+          </Button>
           <Button
             size="lg"
             className={`w-full ${faceOk ? "ring-success ring-4 ring-offset-2" : ""}`}
