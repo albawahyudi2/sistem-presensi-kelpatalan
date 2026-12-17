@@ -5,12 +5,12 @@ import { CircleCheck, CircleX, LocateFixed, TriangleAlert } from "lucide-react";
 import { PresenceMapLoader } from "@/components/presence-map-loader";
 import type { MapLocation, MapMe } from "@/components/presence-map";
 import { Button } from "@/components/ui/button";
-import { getGpsFix } from "@/lib/client-geo";
+import { getGpsFix, gpsHelpText } from "@/lib/client-geo";
 import { checkGeofence } from "@/lib/geo";
 
 type Status =
   | { kind: "idle" }
-  | { kind: "loading" }
+  | { kind: "loading"; accuracy?: number }
   | { kind: "inside"; name: string; distance: number }
   | { kind: "outside"; name: string; distance: number }
   | { kind: "poor"; accuracy: number }
@@ -23,7 +23,10 @@ export function LocationCheck({ locations }: { locations: MapLocation[] }) {
   async function check() {
     setStatus({ kind: "loading" });
     try {
-      const fix = await getGpsFix();
+      const fix = await getGpsFix({
+        onProgress: (b) =>
+          setStatus({ kind: "loading", accuracy: Math.round(b.accuracy) }),
+      });
       setMe(fix);
       const g = checkGeofence(fix, fix.accuracy, locations);
       if (g.ok) {
@@ -89,11 +92,8 @@ export function LocationCheck({ locations }: { locations: MapLocation[] }) {
         {status.kind === "poor" && (
           <p className="bg-warning-soft text-warning flex items-center gap-3 rounded-2xl p-4 text-lg font-semibold">
             <TriangleAlert className="size-7 shrink-0" aria-hidden />
-            <span>
-              Sinyal GPS lemah (±{status.accuracy} m)
-              <span className="block text-base font-normal">
-                Pindah ke tempat terbuka, lalu cek lagi.
-              </span>
+            <span className="text-base font-medium whitespace-pre-line">
+              {gpsHelpText(status.accuracy)}
             </span>
           </p>
         )}
@@ -113,7 +113,13 @@ export function LocationCheck({ locations }: { locations: MapLocation[] }) {
         disabled={status.kind === "loading"}
       >
         <LocateFixed className="size-6" aria-hidden />
-        {status.kind === "loading" ? "Mencari lokasi..." : "Cek lokasi saya"}
+        {status.kind === "loading"
+          ? status.accuracy !== undefined
+            ? `Mencari lokasi... ±${status.accuracy} m`
+            : "Mencari lokasi..."
+          : status.kind === "idle"
+            ? "Cek lokasi saya"
+            : "Cek lagi"}
       </Button>
     </section>
   );

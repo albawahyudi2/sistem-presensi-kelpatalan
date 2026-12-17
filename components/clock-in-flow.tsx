@@ -5,7 +5,12 @@ import { getDeviceId } from "@/lib/device-id";
 import { submitAttendance } from "@/app/attendance-actions";
 import { Camera, MapPin, RefreshCw, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getGpsFix, type GpsFix } from "@/lib/client-geo";
+import {
+  getGpsFix,
+  gpsHelpText,
+  gpsQuality,
+  type GpsFix,
+} from "@/lib/client-geo";
 import { detectFaces, hasFace, loadFaceDetector } from "@/lib/face-detector";
 import { judgeFace, VERDICT_HINT } from "@/lib/face-frame";
 import { laplacianVariance, SHARPNESS_WIDTH, toGray } from "@/lib/sharpness";
@@ -179,6 +184,8 @@ export function ClockInFlow({
   const restartingRef = useRef(false);
   const busyRef = useRef(false); // sedang memotret: jangan putus kamera
   const [fix, setFix] = useState<GpsFix | null>(null);
+  // Akurasi terbaik sejauh ini saat mencari lokasi (ditampilkan langsung).
+  const [gpsAcc, setGpsAcc] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const [blob, setBlob] = useState<Blob | null>(null);
@@ -238,7 +245,16 @@ export function ClockInFlow({
 
   async function acquire() {
     try {
-      setFix(await getGpsFix());
+      const f = await getGpsFix({
+        onProgress: (b) => setGpsAcc(Math.round(b.accuracy)),
+      });
+      // Sinyal belum cukup: jangan buka kamera dulu, agar pegawai tidak berfoto
+      // lalu ditolak server. Tampilkan panduan dan tombol Coba lagi.
+      if (gpsQuality(f.accuracy) !== "GOOD") {
+        setError(gpsHelpText(f.accuracy));
+        return;
+      }
+      setFix(f);
       await startCamera();
     } catch (e) {
       setError((e as Error).message);
@@ -247,6 +263,7 @@ export function ClockInFlow({
 
   function retryLocate() {
     setError(null);
+    setGpsAcc(null);
     setStep("locating");
     void acquire();
   }
@@ -596,8 +613,15 @@ export function ClockInFlow({
             <MapPin className="size-12" aria-hidden />
           </span>
           <p className="text-xl font-semibold">Mencari lokasi Anda...</p>
+          {gpsAcc !== null && (
+            <p className="bg-primary-soft rounded-full px-4 py-2 text-lg font-bold tabular-nums">
+              Akurasi saat ini ±{gpsAcc} m
+              {gpsQuality(gpsAcc) === "GOOD" ? " ✓" : ""}
+            </p>
+          )}
           <p className="text-muted-foreground text-lg">
-            Pastikan GPS aktif dan izinkan akses lokasi bila diminta.
+            Bisa sampai 30 detik. Jangan tutup halaman ini. Lebih cepat di luar
+            ruangan atau dekat jendela.
           </p>
         </div>
       )}
@@ -754,7 +778,7 @@ export function ClockInFlow({
         >
           <TriangleAlert className="mt-0.5 size-6 shrink-0" aria-hidden />
           <div className="space-y-3">
-            <p>{error}</p>
+            <p className="whitespace-pre-line">{error}</p>
             {step === "locating" && (
               <Button variant="outline" onClick={retryLocate}>
                 Coba lagi

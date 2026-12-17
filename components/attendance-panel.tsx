@@ -16,7 +16,7 @@ import { ClockInFlow } from "@/components/clock-in-flow";
 import { ConfirmModal } from "@/components/confirm";
 import { LocationCheck } from "@/components/location-check";
 import type { MapLocation } from "@/components/presence-map";
-import { getGpsFix } from "@/lib/client-geo";
+import { getGpsFix, gpsHelpText, gpsQuality } from "@/lib/client-geo";
 import { enqueueAttendance, isNetworkError } from "@/lib/offline-queue";
 import { staleDeployNotice } from "@/lib/stale-deploy";
 import { cn } from "@/lib/utils";
@@ -67,6 +67,10 @@ export function AttendancePanel({
         fix = await getGpsFix();
       } catch (e) {
         setNotice({ ok: false, message: (e as Error).message });
+        return;
+      }
+      if (gpsQuality(fix.accuracy) !== "GOOD") {
+        setNotice({ ok: false, message: gpsHelpText(fix.accuracy) });
         return;
       }
       const payload = {
@@ -239,7 +243,7 @@ export function AttendancePanel({
           ) : (
             <TriangleAlert className="mt-0.5 size-6 shrink-0" aria-hidden />
           )}
-          {notice.message}
+          <p className="whitespace-pre-line">{notice.message}</p>
         </div>
       )}
     </div>
