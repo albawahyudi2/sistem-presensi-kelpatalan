@@ -50,13 +50,32 @@ export default async function FotoPage({
   });
   const multiDevice = multiDeviceUsers(week);
 
+  // Login yang berhasil juga dihitung: akun yang dibuka di beberapa HP tetap
+  // terdeteksi walaupun presensinya hanya dikirim dari satu perangkat.
+  const logins = await db.loginAttempt.findMany({
+    where: {
+      kind: "PEGAWAI",
+      success: true,
+      createdAt: { gte: weekStart, lt: end },
+    },
+    select: { identifier: true, deviceSignature: true },
+  });
+  const multiLogin = multiDeviceUsers(
+    logins.map((l) => ({ userId: l.identifier, deviceId: l.deviceSignature })),
+  );
+  const deviceCount = (a: (typeof day)[number]) =>
+    Math.max(
+      multiDevice.get(a.userId) ?? 0,
+      multiLogin.get(a.user.nip) ?? 0,
+    );
+
   const sharedDevices = sharedDeviceKeys(day);
   const isShared = (a: { deviceId: string | null }) =>
     a.deviceId != null && sharedDevices.has(a.deviceId);
   const notes = (a: (typeof day)[number]) => [
     ...(isShared(a) ? ["Perangkat dipakai bersama"] : []),
-    ...(multiDevice.has(a.userId)
-      ? [`Akun dipakai di ${multiDevice.get(a.userId)} perangkat (7 hari)`]
+    ...(deviceCount(a) > 1
+      ? [`Akun dipakai di ${deviceCount(a)} perangkat (7 hari)`]
       : []),
     ...a.flags.map((f) => FLAG_LABEL[f] ?? f),
   ];

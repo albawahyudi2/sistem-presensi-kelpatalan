@@ -6,7 +6,11 @@ import { z } from "zod";
 import { auth } from "@/auth";
 import { deviceSignatureFrom } from "@/lib/device";
 import { recordAttendance } from "@/lib/attendance-service";
-import { destroyPhoto, isTrustedPhotoUrl } from "@/lib/cloudinary";
+import {
+  cloudinaryEnv,
+  destroyPhoto,
+  isTrustedPhotoUrl,
+} from "@/lib/cloudinary";
 import { db } from "@/lib/db";
 
 const payloadSchema = z.object({
@@ -47,8 +51,8 @@ export async function submitAttendance(
   // Foto sudah terunggah sebelum server menilai presensi. Bila presensi ditolak dan
   // foto tidak terpakai, hapus agar tidak menjadi foto yatim di Cloudinary.
   if (p.photoUrl && (!result.ok || result.rejected)) {
-    const cloud = process.env.CLOUDINARY_CLOUD_NAME ?? "";
-    if (isTrustedPhotoUrl(p.photoUrl, session.user.id, cloud)) {
+    const { cloudName } = cloudinaryEnv();
+    if (isTrustedPhotoUrl(p.photoUrl, session.user.id, cloudName)) {
       const used = await db.attendance.findFirst({
         where: { photoUrl: p.photoUrl },
         select: { id: true },

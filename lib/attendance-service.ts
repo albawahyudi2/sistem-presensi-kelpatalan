@@ -18,6 +18,7 @@ import {
 } from "@/lib/anti-fraud";
 import {
   checkPhotoProof,
+  cloudinaryEnv,
   hasFaceOnServer,
   isTrustedPhotoUrl,
 } from "@/lib/cloudinary";
@@ -137,14 +138,19 @@ export async function recordAttendance(
     return { ok: false, code: "USER_INACTIVE", message: "Akun tidak aktif." };
   }
 
-  const cloudName = process.env.CLOUDINARY_CLOUD_NAME ?? "";
+  const { cloudName, apiSecret: secret } = cloudinaryEnv();
   const photoMessage =
     "Foto tidak valid atau sudah kedaluwarsa. Ulangi pengambilan foto.";
   if (input.photoUrl) {
-    const secret = process.env.CLOUDINARY_API_SECRET ?? "";
-    const trusted =
-      isTrustedPhotoUrl(input.photoUrl, userId, cloudName) &&
-      checkPhotoProof(input.photoUrl, secret, now) === "OK";
+    const owned = isTrustedPhotoUrl(input.photoUrl, userId, cloudName);
+    const proof = owned ? checkPhotoProof(input.photoUrl, secret, now) : null;
+    const trusted = owned && proof === "OK";
+    if (!trusted) {
+      // Alasan penolakan dicatat di log server (tanpa rahasia) untuk diagnosis deploy.
+      console.warn(
+        `[presensi] foto ditolak: ${owned ? proof : "URL bukan milik cloud/pegawai ini"}`,
+      );
+    }
     // Satu foto hanya boleh dipakai satu presensi (cegah pemakaian ulang foto lama).
     const reused =
       trusted &&

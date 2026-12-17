@@ -2,14 +2,23 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CircleCheck, TriangleAlert } from "lucide-react";
+import {
+  Briefcase,
+  Camera,
+  CircleCheck,
+  LogOut,
+  MapPin,
+  TriangleAlert,
+} from "lucide-react";
 import { getDeviceId } from "@/lib/device-id";
 import { submitAttendance } from "@/app/attendance-actions";
-import { AbsenButton } from "@/components/absen-button";
 import { ClockInFlow } from "@/components/clock-in-flow";
 import { ConfirmModal } from "@/components/confirm";
+import { LocationCheck } from "@/components/location-check";
+import type { MapLocation } from "@/components/presence-map";
 import { getGpsFix } from "@/lib/client-geo";
 import { enqueueAttendance, isNetworkError } from "@/lib/offline-queue";
+import { cn } from "@/lib/utils";
 
 type Props = {
   userId: string;
@@ -19,8 +28,8 @@ type Props = {
   hasOut: boolean;
   isWorkday: boolean;
   hasLocations: boolean;
-  inTime?: string;
-  outTime?: string;
+  locations: MapLocation[];
+  statusText: string;
 };
 
 export function AttendancePanel({
@@ -31,8 +40,8 @@ export function AttendancePanel({
   hasOut,
   isWorkday,
   hasLocations,
-  inTime,
-  outTime,
+  locations,
+  statusText,
 }: Props) {
   const router = useRouter();
   const [mode, setMode] = useState<"idle" | "HADIR" | "DINAS_LUAR">("idle");
@@ -41,6 +50,7 @@ export function AttendancePanel({
   );
   const [pending, startTransition] = useTransition();
   const [confirmOut, setConfirmOut] = useState(false);
+  const [showMap, setShowMap] = useState(false);
 
   function finish(r: { ok: boolean; message: string }) {
     setNotice(r);
@@ -102,19 +112,41 @@ export function AttendancePanel({
     );
   }
 
-  const masukHint = !isWorkday
-    ? "Hari ini bukan hari kerja"
+  // Tombol bulat besar: Absen Masuk -> Absen Pulang -> Selesai.
+  const hero = hasOut
+    ? {
+        Icon: CircleCheck,
+        title: "Selesai",
+        hint: "Sampai besok",
+        disabled: true,
+        onClick: undefined,
+      }
     : hasIn
-      ? `Sudah absen masuk pukul ${inTime ?? "--:--"}`
-      : "Foto selfie dan lokasi";
-  const pulangHint = hasOut
-    ? `Sudah absen pulang pukul ${outTime ?? "--:--"}`
-    : !hasIn
-      ? "Aktif setelah Anda absen masuk"
-      : "Cukup satu ketukan, tanpa foto";
+      ? {
+          Icon: LogOut,
+          title: "Absen Pulang",
+          hint: "Tanpa foto",
+          disabled: !isWorkday,
+          onClick: () => setConfirmOut(true),
+        }
+      : {
+          Icon: Camera,
+          title: "Absen Masuk",
+          hint: "Selfie + lokasi",
+          disabled: !isWorkday || !hasLocations,
+          onClick: () => {
+            setNotice(null);
+            setMode("HADIR");
+          },
+        };
+  const HeroIcon = hero.Icon;
+  const heroDisabled = hero.disabled || pending;
+
+  const secondary =
+    "border-border-strong bg-card text-foreground flex flex-1 items-center justify-center gap-2 rounded-[28px] border-2 py-[15px] text-[17px] font-bold transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50";
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3.5">
       {!hasLocations && (
         <div
           role="alert"
@@ -124,38 +156,59 @@ export function AttendancePanel({
           Anda belum memiliki lokasi penugasan. Hubungi admin kelurahan.
         </div>
       )}
-      <AbsenButton
-        tone="masuk"
-        title="Absen Masuk"
-        hint={masukHint}
-        disabled={hasIn || !isWorkday || !hasLocations}
-        busy={pending}
-        onClick={() => {
-          setNotice(null);
-          setMode("HADIR");
-        }}
-      />
-      <AbsenButton
-        tone="pulang"
-        title="Absen Pulang"
-        hint={pulangHint}
-        disabled={!hasIn || hasOut || !isWorkday}
-        busy={pending}
-        onClick={() => setConfirmOut(true)}
-      />
-      <AbsenButton
-        tone="dinas"
-        title="Dinas Luar"
-        hint={
-          hasIn ? "Tidak tersedia setelah absen masuk" : "Tugas di luar kantor"
-        }
-        disabled={hasIn || !isWorkday}
-        busy={pending}
-        onClick={() => {
-          setNotice(null);
-          setMode("DINAS_LUAR");
-        }}
-      />
+
+      <div className="flex flex-col items-center gap-2">
+        <div className="bg-primary-soft border-border flex size-[208px] items-center justify-center rounded-full border-2">
+          <button
+            type="button"
+            disabled={heroDisabled}
+            onClick={hero.onClick}
+            className={cn(
+              "flex size-[172px] flex-col items-center justify-center gap-2 rounded-full transition active:scale-[0.98]",
+              heroDisabled
+                ? "bg-muted-foreground/60 text-primary-foreground cursor-not-allowed"
+                : "bg-primary text-primary-foreground",
+            )}
+          >
+            <HeroIcon className="size-11" aria-hidden />
+            <span className="text-2xl font-extrabold">
+              {pending ? "Memproses..." : hero.title}
+            </span>
+            <span className="text-base font-medium">{hero.hint}</span>
+          </button>
+        </div>
+        <p className="text-muted-foreground text-center text-base font-semibold">
+          {statusText}
+        </p>
+      </div>
+
+      <div className="flex gap-3">
+        <button
+          type="button"
+          className={secondary}
+          aria-expanded={showMap}
+          disabled={!hasLocations}
+          onClick={() => setShowMap((v) => !v)}
+        >
+          <MapPin className="size-[22px]" aria-hidden />
+          Cek lokasi
+        </button>
+        <button
+          type="button"
+          className={secondary}
+          disabled={hasIn || !isWorkday || pending}
+          onClick={() => {
+            setNotice(null);
+            setMode("DINAS_LUAR");
+          }}
+        >
+          <Briefcase className="size-[22px]" aria-hidden />
+          Dinas Luar
+        </button>
+      </div>
+
+      {showMap && hasLocations && <LocationCheck locations={locations} />}
+
       <ConfirmModal
         open={confirmOut}
         title="Absen pulang sekarang?"

@@ -1,13 +1,13 @@
-import { CircleCheck, Clock, Info, MapPin } from "lucide-react";
+import { MapPin } from "lucide-react";
 import { auth } from "@/auth";
 import { AttendancePanel } from "@/components/attendance-panel";
 import { LiveClock } from "@/components/live-clock";
-import { LocationCheck } from "@/components/location-check";
 import { OfflineSync } from "@/components/offline-sync";
+import { WeekStrip, type WeekDay } from "@/components/week-strip";
 import { db } from "@/lib/db";
 import { getTodayState } from "@/lib/attendance-service";
 import { fmtTime } from "@/lib/format";
-import { isWorkday, toWib } from "@/lib/work-time";
+import { isWorkday, toWib, wibDateKey } from "@/lib/work-time";
 
 function greeting(now: Date): string {
   const h = toWib(now).getHours();
@@ -17,19 +17,38 @@ function greeting(now: Date): string {
   return "Selamat malam";
 }
 
-type Card = {
-  tone: "warning" | "success" | "info" | "neutral";
-  title: string;
-  sub: string;
-};
+/** Tujuh tanggal (Senin-Minggu) pada minggu yang memuat `todayKey`. */
+function weekKeys(todayKey: string): { key: string; day: number }[] {
+  const base = new Date(`${todayKey}T00:00:00Z`);
+  const offset = (base.getUTCDay() + 6) % 7; // Senin = 0
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(base.getTime() + (i - offset) * 86_400_000);
+    return { key: d.toISOString().slice(0, 10), day: d.getUTCDate() };
+  });
+}
 
 export default async function HomePage() {
   const session = await auth();
   const userId = session!.user.id;
   const now = new Date();
-  const [user, state] = await Promise.all([
+  const todayKey = wibDateKey(now);
+  const week = weekKeys(todayKey);
+
+  const [user, state, weekRecords] = await Promise.all([
     db.user.findUniqueOrThrow({ where: { id: userId } }),
     getTodayState(userId, now),
+    db.attendance.findMany({
+      where: {
+        userId,
+        type: "IN",
+        status: { not: "REJECTED" },
+        capturedAt: {
+          gte: new Date(`${week[0].key}T00:00:00+07:00`),
+          lt: new Date(`${week[6].key}T23:59:59+07:00`),
+        },
+      },
+      select: { capturedAt: true },
+    }),
   ]);
   const workday = isWorkday(now, state.holidays);
 
@@ -40,136 +59,75 @@ export default async function HomePage() {
     (r) => r.type === "OUT" && r.status !== "REJECTED",
   );
 
-  let card: Card;
+  const presentKeys = new Set(weekRecords.map((r) => wibDateKey(r.capturedAt)));
+  const days: WeekDay[] = week.map((d) => ({
+    ...d,
+    present: presentKeys.has(d.key),
+  }));
+
+  let statusText: string;
   if (!inRec) {
-    card = workday
-      ? {
-          tone: "warning",
-          title: "Belum presensi hari ini",
-          sub: "Jam masuk 07.30, toleransi sampai 07.45 WIB.",
-        }
-      : {
-          tone: "neutral",
-          title: "Hari ini bukan hari kerja",
-          sub: "Presensi dibuka kembali pada hari kerja berikutnya.",
-        };
+    statusText = workday
+      ? "Belum presensi hari ini"
+      : "Hari ini bukan hari kerja";
   } else if (outRec) {
-    card = {
-      tone: "success",
-      title: "Presensi hari ini lengkap",
-      sub: "Terima kasih, selamat beristirahat.",
-    };
+    statusText = "Terima kasih, presensi hari ini lengkap";
   } else if (inRec.category === "DINAS_LUAR") {
-    card =
+    statusText =
       inRec.status === "APPROVED"
-        ? {
-            tone: "success",
-            title: "Dinas Luar disetujui",
-            sub: "Hari ini dihitung hadir.",
-          }
-        : {
-            tone: "info",
-            title: "Dinas Luar menunggu verifikasi",
-            sub: "Admin akan memeriksa foto dan catatan Anda.",
-          };
+        ? "Dinas Luar disetujui"
+        : "Dinas Luar menunggu verifikasi";
   } else if (inRec.status === "LATE") {
-    card = {
-      tone: "warning",
-      title: `Terlambat ${inRec.lateMinutes} menit`,
-      sub: "Presensi masuk sudah tercatat. Jangan lupa absen pulang.",
-    };
+    statusText = `Terlambat ${inRec.lateMinutes} menit`;
   } else {
-    card = {
-      tone: "success",
-      title: "Presensi masuk tercatat",
-      sub: "Tepat waktu. Jangan lupa absen pulang.",
-    };
+    statusText = "Presensi masuk tercatat, tepat waktu";
   }
 
-  const TONE = {
-    warning: { box: "bg-warning-soft", icon: "text-warning", Icon: Clock },
-    success: {
-      box: "bg-success-soft",
-      icon: "text-success",
-      Icon: CircleCheck,
-    },
-    info: { box: "bg-info-soft", icon: "text-info", Icon: Info },
-    neutral: { box: "bg-muted", icon: "text-muted-foreground", Icon: Info },
-  }[card.tone];
+  const locations = state.locations.map((l) => ({
+    id: l.id,
+    name: l.name,
+    latitude: l.latitude,
+    longitude: l.longitude,
+    radius: l.radius,
+  }));
+  const firstLocation = state.locations[0];
 
   return (
-    <div className="space-y-5">
-      <header className="space-y-1">
-        <p className="text-muted-foreground text-lg">{greeting(now)},</p>
-        <h1 className="text-[26px] leading-tight font-bold">{user.name}</h1>
-        <p className="text-muted-foreground text-lg">{user.position}</p>
+    <div className="space-y-3.5">
+      <header className="flex items-center gap-3">
+        <div
+          aria-hidden
+          className="bg-primary text-primary-foreground flex size-12 shrink-0 items-center justify-center rounded-full text-[22px] font-extrabold"
+        >
+          {user.name.trim().charAt(0).toUpperCase()}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-muted-foreground text-base font-medium">
+            {greeting(now)}
+          </p>
+          <h1 className="truncate text-xl leading-tight font-extrabold">
+            {user.name}
+          </h1>
+        </div>
+        {firstLocation ? (
+          <p className="bg-primary-soft border-border flex max-w-[48%] shrink-0 items-center gap-1.5 rounded-[20px] border px-3 py-2 text-base font-bold">
+            <MapPin className="size-[18px] shrink-0" aria-hidden />
+            <span className="truncate">
+              {firstLocation.name} · {firstLocation.radius} m
+            </span>
+          </p>
+        ) : (
+          <p className="text-muted-foreground shrink-0 text-base">
+            Belum ada lokasi
+          </p>
+        )}
       </header>
 
       <OfflineSync userId={userId} />
 
-      <section className="bg-card border-border space-y-5 rounded-3xl border p-6 shadow-sm">
-        <LiveClock />
-        <div className="flex flex-wrap justify-center gap-2">
-          {state.locations.length === 0 && (
-            <p className="text-muted-foreground text-base">
-              Belum ada lokasi penugasan
-            </p>
-          )}
-          {state.locations.map((l) => (
-            <p
-              key={l.id}
-              className="bg-primary-soft text-success inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-base font-semibold"
-            >
-              <MapPin className="size-5 shrink-0" aria-hidden />
-              {l.name} · area {l.radius} m
-            </p>
-          ))}
-        </div>
-      </section>
+      <LiveClock />
 
-      {state.locations.length > 0 && (
-        <LocationCheck
-          locations={state.locations.map((l) => ({
-            id: l.id,
-            name: l.name,
-            latitude: l.latitude,
-            longitude: l.longitude,
-            radius: l.radius,
-          }))}
-        />
-      )}
-
-      <section
-        className={`space-y-4 rounded-3xl p-5 ${TONE.box}`}
-        aria-label="Status presensi hari ini"
-      >
-        <div className="flex items-start gap-4">
-          <TONE.Icon
-            className={`mt-0.5 size-8 shrink-0 ${TONE.icon}`}
-            aria-hidden
-          />
-          <div className="space-y-1">
-            <p className="text-xl leading-tight font-bold">{card.title}</p>
-            <p className="text-lg">{card.sub}</p>
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="bg-card/70 rounded-2xl p-3">
-            <p className="text-muted-foreground text-base font-medium">Masuk</p>
-            <p className="text-2xl font-bold tabular-nums">
-              {inRec ? fmtTime(inRec.capturedAt) : "--:--"}
-            </p>
-          </div>
-          <div className="bg-card/70 rounded-2xl p-3">
-            <p className="text-muted-foreground text-base font-medium">
-              Pulang
-            </p>
-            <p className="text-2xl font-bold tabular-nums">
-              {outRec ? fmtTime(outRec.capturedAt) : "--:--"}
-            </p>
-          </div>
-        </div>
-      </section>
+      <WeekStrip days={days} todayKey={todayKey} />
 
       <AttendancePanel
         userId={userId}
@@ -179,13 +137,27 @@ export default async function HomePage() {
         hasOut={state.summary.hasOut}
         isWorkday={workday}
         hasLocations={state.locations.length > 0}
-        inTime={inRec ? fmtTime(inRec.capturedAt) : undefined}
-        outTime={outRec ? fmtTime(outRec.capturedAt) : undefined}
+        locations={locations}
+        statusText={statusText}
       />
 
-      <p className="text-muted-foreground pt-2 text-center text-base">
-        Butuh bantuan? Hubungi admin kelurahan.
-      </p>
+      <div className="bg-card border-border flex items-center justify-between rounded-[20px] border px-5 py-3">
+        <div>
+          <p className="text-muted-foreground text-base font-semibold">Masuk</p>
+          <p className="text-2xl font-extrabold tabular-nums">
+            {inRec ? fmtTime(inRec.capturedAt) : "--:--"}
+          </p>
+        </div>
+        <div className="bg-border h-10 w-px" aria-hidden />
+        <div>
+          <p className="text-muted-foreground text-base font-semibold">
+            Pulang
+          </p>
+          <p className="text-2xl font-extrabold tabular-nums">
+            {outRec ? fmtTime(outRec.capturedAt) : "--:--"}
+          </p>
+        </div>
+      </div>
     </div>
   );
 }

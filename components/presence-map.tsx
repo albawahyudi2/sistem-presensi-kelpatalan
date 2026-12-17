@@ -65,6 +65,11 @@ function FitBounds({
 
 export type MapMe = { latitude: number; longitude: number; accuracy: number };
 
+// Peta dibatasi ke Pulau Jawa (dengan sedikit tepi laut) agar tidak bisa digeser
+// ke luar dan ubin di luar wilayah itu tidak pernah diunduh.
+const JAVA_BOUNDS = L.latLngBounds([-9.0, 105.0], [-5.6, 114.8]);
+const JAVA_MIN_ZOOM = 8;
+
 export default function PresenceMap({
   locations,
   pins,
@@ -102,6 +107,9 @@ export default function PresenceMap({
     <MapContainer
       center={center}
       zoom={16}
+      minZoom={JAVA_MIN_ZOOM}
+      maxBounds={JAVA_BOUNDS}
+      maxBoundsViscosity={1}
       scrollWheelZoom
       className={`${className} w-full rounded-xl`}
     >
@@ -109,6 +117,9 @@ export default function PresenceMap({
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        bounds={JAVA_BOUNDS}
+        minZoom={JAVA_MIN_ZOOM}
+        keepBuffer={1}
       />
       {locations.map((l) => (
         <Circle

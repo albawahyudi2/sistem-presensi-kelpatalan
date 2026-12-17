@@ -1,26 +1,46 @@
 export const field =
-  "h-12 w-full rounded-xl border-2 border-input bg-card px-4 text-base outline-none focus:border-ring focus:ring-4 focus:ring-ring/25";
+  "h-12 w-full rounded-xl border-2 border-input bg-background px-4 text-base outline-none focus:border-ring focus:ring-4 focus:ring-ring/25";
 export const btn =
   "inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-base font-semibold text-primary-foreground hover:bg-primary/90";
 export const btnGhost =
-  "inline-flex h-12 items-center justify-center gap-2 rounded-xl border-2 border-primary bg-card px-5 text-base font-semibold text-primary hover:bg-primary-soft";
+  "inline-flex h-12 items-center justify-center gap-2 rounded-xl border-2 border-border-strong bg-card px-5 text-base font-semibold text-foreground hover:bg-primary-soft";
 export const btnDanger =
   "inline-flex h-12 items-center justify-center gap-2 rounded-xl border-2 border-danger bg-card px-5 text-base font-semibold text-danger hover:bg-danger-soft";
+// Tombol aksi di dalam baris tabel (Figma: Ubah / Reset password / Nonaktifkan).
+export const btnRow =
+  "inline-flex h-10 items-center justify-center rounded-2xl border-[1.5px] border-border-strong bg-card px-3.5 text-base font-bold text-foreground hover:bg-primary-soft";
+export const btnRowDanger =
+  "inline-flex h-10 items-center justify-center rounded-2xl border-[1.5px] border-danger bg-card px-3.5 text-base font-bold text-danger hover:bg-danger-soft";
+// Tombol utama berbentuk pil di kepala halaman / panel samping.
+export const btnPill =
+  "inline-flex h-12 items-center justify-center gap-2 rounded-[22px] bg-primary px-5 text-base font-bold text-primary-foreground hover:bg-primary/90";
+export const btnPillGhost =
+  "inline-flex h-12 items-center justify-center gap-2 rounded-[22px] border-[1.5px] border-border-strong bg-card px-5 text-base font-bold text-foreground hover:bg-primary-soft";
+export const label = "block text-base font-bold";
 export const th =
-  "px-4 py-3 text-left text-sm font-semibold text-muted-foreground";
-export const td = "px-4 py-3 text-base align-top";
+  "px-4 py-3.5 text-left text-sm font-bold text-muted-foreground";
+export const td = "px-4 py-3.5 text-base align-middle";
 
 export function PageTitle({
   title,
   subtitle,
+  action,
 }: {
   title: string;
   subtitle?: string;
+  action?: React.ReactNode;
 }) {
   return (
-    <header className="mb-6 space-y-1">
-      <h1 className="text-[28px] leading-tight font-bold">{title}</h1>
-      {subtitle && <p className="text-muted-foreground text-lg">{subtitle}</p>}
+    <header className="mb-5 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-[34px] leading-tight font-extrabold">{title}</h1>
+        {action}
+      </div>
+      {subtitle && (
+        <p className="text-muted-foreground text-[17px] font-medium">
+          {subtitle}
+        </p>
+      )}
     </header>
   );
 }

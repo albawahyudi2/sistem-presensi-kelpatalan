@@ -64,19 +64,13 @@ export function AdminNav({
         onClick={() => setOpen(false)}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "flex h-[52px] items-center gap-3 rounded-xl px-4 text-base font-semibold",
+          "flex h-[48px] items-center gap-3 rounded-2xl px-4 text-base font-semibold",
           active
-            ? "bg-primary-soft text-success"
-            : "text-foreground hover:bg-muted",
+            ? "bg-sidebar-accent text-sidebar-accent-foreground"
+            : "text-sidebar-foreground hover:bg-white/10",
         )}
       >
-        <n.Icon
-          className={cn(
-            "size-6 shrink-0",
-            active ? "text-primary" : "text-muted-foreground",
-          )}
-          aria-hidden
-        />
+        <n.Icon className="size-6 shrink-0" aria-hidden />
         <span className="flex-1">{n.label}</span>
         {n.href === "/admin/verifikasi" && pending > 0 && (
           <span className="bg-danger rounded-full px-2.5 py-0.5 text-sm font-bold text-white">
@@ -88,13 +82,15 @@ export function AdminNav({
   };
 
   return (
-    <aside className="border-border bg-card md:sticky md:top-0 md:h-dvh md:w-[260px] md:shrink-0 md:overflow-y-auto md:border-r">
-      <div className="border-border flex items-center justify-between gap-3 border-b p-4 md:border-b-0 md:px-5 md:pt-6">
+    <aside className="bg-sidebar text-sidebar-foreground md:sticky md:top-0 md:h-dvh md:w-[260px] md:shrink-0 md:overflow-y-auto">
+      <div className="border-sidebar-border flex items-center justify-between gap-3 border-b p-4 md:border-b-0 md:px-4 md:pt-6">
         <div className="flex items-center gap-3">
-          <Logo size={48} />
+          <span className="bg-sidebar-primary flex size-11 items-center justify-center rounded-full">
+            <Logo size={30} />
+          </span>
           <div>
-            <p className="text-xl leading-tight font-bold">Presensi</p>
-            <p className="text-muted-foreground text-base">Kelurahan Patalan</p>
+            <p className="text-xl leading-tight font-extrabold">Presensi</p>
+            <p className="text-sm font-medium opacity-90">Kelurahan Patalan</p>
           </div>
         </div>
         <button
@@ -103,7 +99,7 @@ export function AdminNav({
           aria-expanded={open}
           aria-controls="admin-menu"
           onClick={() => setOpen((v) => !v)}
-          className="border-border flex size-12 items-center justify-center rounded-xl border-2 md:hidden"
+          className="border-sidebar-foreground/60 flex size-12 items-center justify-center rounded-2xl border-2 md:hidden"
         >
           {open ? <X className="size-6" /> : <Menu className="size-6" />}
         </button>
@@ -118,19 +114,19 @@ export function AdminNav({
       >
         <nav className="flex flex-1 flex-col gap-1">
           {MAIN.map(item)}
-          <p className="text-muted-foreground px-4 pt-5 pb-1 text-sm font-semibold tracking-wide">
+          <p className="px-4 pt-5 pb-1 text-sm font-bold tracking-wide opacity-70">
             DATA MASTER
           </p>
           {MASTER.map(item)}
         </nav>
-        <div className="border-border space-y-3 border-t pt-4">
+        <div className="border-sidebar-border space-y-3 border-t pt-4">
           <div className="flex items-center gap-3 px-2">
-            <span className="bg-primary-soft text-success flex size-10 items-center justify-center rounded-full text-base font-bold">
+            <span className="bg-sidebar-primary text-sidebar-primary-foreground flex size-10 items-center justify-center rounded-full text-base font-bold">
               {initials}
             </span>
             <div className="min-w-0">
               <p className="truncate text-base font-semibold">{adminName}</p>
-              <p className="text-muted-foreground text-sm">Admin Kelurahan</p>
+              <p className="text-sm opacity-80">Admin Kelurahan</p>
             </div>
           </div>
           {logout}

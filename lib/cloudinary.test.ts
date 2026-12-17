@@ -1,5 +1,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { deliveryUrl, isTrustedPhotoUrl, parsePhotoUrl } from "./cloudinary";
+import {
+  cloudinaryEnv,
+  deliveryUrl,
+  isTrustedPhotoUrl,
+  parsePhotoUrl,
+} from "./cloudinary";
 
 beforeAll(() => {
   process.env.CLOUDINARY_CLOUD_NAME = "demo";
@@ -90,5 +95,19 @@ describe("deliveryUrl", () => {
       "https://res.cloudinary.com/demo/image/upload/v1/presensi/u1/a.webp",
     )!;
     expect(deliveryUrl(legacy, "thumb", true)).not.toMatch(/s--/);
+  });
+});
+
+describe("cloudinaryEnv", () => {
+  it("membuang spasi/baris baru di ujung nilai env (tempelan dasbor Vercel)", () => {
+    const saved = { ...process.env };
+    process.env.CLOUDINARY_CLOUD_NAME = "demo\n";
+    process.env.CLOUDINARY_API_SECRET = " secret-uji\r\n";
+    const env = cloudinaryEnv();
+    expect(env.cloudName).toBe("demo");
+    expect(env.apiSecret).toBe("secret-uji");
+    expect(isTrustedPhotoUrl(AUTH, "u1", env.cloudName)).toBe(true);
+    process.env.CLOUDINARY_CLOUD_NAME = saved.CLOUDINARY_CLOUD_NAME;
+    process.env.CLOUDINARY_API_SECRET = saved.CLOUDINARY_API_SECRET;
   });
 });

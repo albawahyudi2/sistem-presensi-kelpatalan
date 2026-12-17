@@ -21,5 +21,6 @@ declare module "@auth/core/jwt" {
     id: string;
     role: AppRole;
     mustChangePassword: boolean;
+    loginAt?: number;
   }
 }

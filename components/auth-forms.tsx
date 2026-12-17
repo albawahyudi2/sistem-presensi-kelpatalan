@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Check, Circle, TriangleAlert } from "lucide-react";
+import { Check, Circle, Eye, EyeOff, TriangleAlert } from "lucide-react";
 import type { FormState } from "@/app/actions";
 import { TurnstileBox } from "@/components/turnstile-box";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 type Action = (state: FormState, formData: FormData) => Promise<FormState>;
 
 const inputClass =
-  "h-[60px] w-full rounded-xl border-2 border-input bg-card px-4 text-lg outline-none focus:border-ring focus:ring-4 focus:ring-ring/25 aria-[invalid=true]:border-danger";
+  "h-[60px] w-full rounded-2xl border-2 border-input bg-background px-4 text-lg font-medium outline-none placeholder:text-muted-foreground/70 focus:border-ring focus:ring-4 focus:ring-ring/25 aria-[invalid=true]:border-danger";
 
 function Field({
   label,
@@ -29,10 +29,12 @@ function Field({
 }) {
   return (
     <label className="block space-y-2">
-      <span className="text-lg font-semibold">{label}</span>
+      <span className="text-base font-bold">{label}</span>
       {children}
       {hint && (
-        <span className="text-muted-foreground block text-base">{hint}</span>
+        <span className="text-muted-foreground block text-base font-medium">
+          {hint}
+        </span>
       )}
     </label>
   );
@@ -45,6 +47,7 @@ function PasswordInput({
   value,
   onChange,
   minLength,
+  placeholder = "Ketik password",
 }: {
   name: string;
   autoComplete: string;
@@ -52,12 +55,14 @@ function PasswordInput({
   value?: string;
   onChange?: (v: string) => void;
   minLength?: number;
+  placeholder?: string;
 }) {
   const [show, setShow] = useState(false);
   return (
     <span className="relative block">
       <input
         name={name}
+        placeholder={placeholder}
         type={show ? "text" : "password"}
         required
         minLength={minLength}
@@ -65,14 +70,20 @@ function PasswordInput({
         aria-invalid={invalid || undefined}
         value={value}
         onChange={onChange ? (e) => onChange(e.target.value) : undefined}
-        className={cn(inputClass, "pr-24")}
+        className={cn(inputClass, "pr-16")}
       />
       <button
         type="button"
         onClick={() => setShow((v) => !v)}
-        className="text-primary absolute inset-y-0 right-0 px-4 text-base font-semibold"
+        aria-label={show ? "Sembunyikan password" : "Tampilkan password"}
+        aria-pressed={show}
+        className="text-primary hover:bg-primary-soft focus-visible:ring-ring/40 absolute top-1/2 right-2 flex size-11 -translate-y-1/2 items-center justify-center rounded-xl outline-none focus-visible:ring-4"
       >
-        {show ? "Sembunyikan" : "Lihat"}
+        {show ? (
+          <EyeOff aria-hidden className="size-6" />
+        ) : (
+          <Eye aria-hidden className="size-6" />
+        )}
       </button>
     </span>
   );
@@ -94,18 +105,21 @@ export function LoginForm({
   action,
   identifierLabel,
   identifierHint,
+  passwordHint,
 }: {
   action: Action;
   identifierLabel: string;
   identifierHint?: string;
+  passwordHint?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   return (
-    <form action={formAction} className="space-y-5">
+    <form action={formAction} className="space-y-[18px]">
       {state.error && <ErrorBanner message={state.error} />}
       <Field label={identifierLabel} hint={identifierHint}>
         <input
           name="identifier"
+          placeholder="Ketik NIP atau username"
           required
           defaultValue={state.identifier}
           autoComplete="username"
@@ -114,7 +128,7 @@ export function LoginForm({
           className={inputClass}
         />
       </Field>
-      <Field label="Password">
+      <Field label="Password" hint={passwordHint}>
         <PasswordInput
           name="password"
           autoComplete="current-password"

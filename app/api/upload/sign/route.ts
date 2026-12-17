@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { cloudinaryEnv } from "@/lib/cloudinary";
 
 export const dynamic = "force-dynamic";
 
@@ -10,9 +11,7 @@ export async function POST() {
     return NextResponse.json({ error: "Belum login" }, { status: 401 });
   }
 
-  const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
-  const apiKey = process.env.CLOUDINARY_API_KEY;
-  const apiSecret = process.env.CLOUDINARY_API_SECRET;
+  const { cloudName, apiKey, apiSecret } = cloudinaryEnv();
   if (!cloudName || !apiKey || !apiSecret) {
     return NextResponse.json(
       { error: "Penyimpanan foto belum dikonfigurasi." },

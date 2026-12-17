@@ -90,11 +90,23 @@ export function checkPhotoProof(
   return Math.abs(now.getTime() - uploadedAt) <= maxAgeMs ? "OK" : "STALE";
 }
 
+// Nilai env dirapikan: spasi/baris baru di ujung (sering terbawa saat ditempel ke
+// dasbor Vercel) membuat nama cloud tidak cocok dengan URL foto, sementara unggahan
+// tetap berhasil karena peramban membuang baris baru dari URL.
+export function cloudinaryEnv() {
+  return {
+    cloudName: process.env.CLOUDINARY_CLOUD_NAME?.trim() ?? "",
+    apiKey: process.env.CLOUDINARY_API_KEY?.trim() ?? "",
+    apiSecret: process.env.CLOUDINARY_API_SECRET?.trim() ?? "",
+  };
+}
+
 export function configureCloudinary() {
+  const env = cloudinaryEnv();
   cloudinary.config({
-    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-    api_key: process.env.CLOUDINARY_API_KEY,
-    api_secret: process.env.CLOUDINARY_API_SECRET,
+    cloud_name: env.cloudName,
+    api_key: env.apiKey,
+    api_secret: env.apiSecret,
     secure: true,
   });
   return cloudinary;

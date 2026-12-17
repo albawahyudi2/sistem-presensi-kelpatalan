@@ -15,6 +15,7 @@
   --color-info-soft: var(--info-soft);
   --color-accent-yellow: var(--accent-yellow);
   --color-primary-soft: var(--primary-soft);
+  --color-border-strong: var(--border-strong);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
@@ -59,40 +60,41 @@
 }
 
 :root {
-  --background: #f6f7f4;
-  --foreground: #14231a;
+  /* Palet "v2" dari Figma: cokelat tua + krem */
+  --background: #fbf7ef;
+  --foreground: #1f1510;
   --card: #ffffff;
-  --card-foreground: #14231a;
+  --card-foreground: #1f1510;
   --popover: #ffffff;
-  --popover-foreground: #14231a;
-  --primary: #1f7a4d;
-  --primary-foreground: #ffffff;
-  --secondary: #edf0eb;
-  --secondary-foreground: #14231a;
-  --muted: #edf0eb;
-  --muted-foreground: #55645a;
-  --accent: #eaf6ef;
-  --accent-foreground: #17613d;
+  --popover-foreground: #1f1510;
+  --primary: #3b2a20;
+  --primary-foreground: #f7efe2;
+  --secondary: #f7efe2;
+  --secondary-foreground: #1f1510;
+  --muted: #f7efe2;
+  --muted-foreground: #4a3b32;
+  --accent: #f7efe2;
+  --accent-foreground: #3b2a20;
   --destructive: #c62828;
-  --border: #dce2db;
-  --input: #8c998f;
-  --ring: #1d5fbf;
+  --border: #e6d9c5;
+  --input: #6f5b4c;
+  --ring: #6f5b4c;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.75rem;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #14231a;
-  --sidebar-primary: #1f7a4d;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #eaf6ef;
-  --sidebar-accent-foreground: #17613d;
-  --sidebar-border: #dce2db;
-  --sidebar-ring: #1d5fbf;
+  --sidebar: #3b2a20;
+  --sidebar-foreground: #f7efe2;
+  --sidebar-primary: #f7efe2;
+  --sidebar-primary-foreground: #3b2a20;
+  --sidebar-accent: #f7efe2;
+  --sidebar-accent-foreground: #3b2a20;
+  --sidebar-border: #4a3b32;
+  --sidebar-ring: #f7efe2;
   --success: #17613d;
-  --success-soft: #eaf6ef;
+  --success-soft: #e3f4e8;
   --warning: #7a4f00;
   --warning-soft: #fff3cc;
   --danger: #c62828;
@@ -100,7 +102,8 @@
   --info: #1d5fbf;
   --info-soft: #e8f0fc;
   --accent-yellow: #f5b700;
-  --primary-soft: #eaf6ef;
+  --primary-soft: #f7efe2;
+  --border-strong: #6f5b4c;
 }
 
 .dark {

@@ -1,6 +1,6 @@
 import { logoutAdmin } from "@/app/actions";
 import { AdminNav } from "@/components/admin-nav";
-import { Button } from "@/components/ui/button";
+import { LogOut } from "lucide-react";
 import { requireAdmin } from "@/lib/admin-guard";
 import { db } from "@/lib/db";
 
@@ -21,9 +21,13 @@ export default async function PanelLayout({
         adminName={admin.name}
         logout={
           <form action={logoutAdmin}>
-            <Button type="submit" variant="outline" className="w-full">
+            <button
+              type="submit"
+              className="border-sidebar-foreground flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl border-2 text-base font-bold hover:bg-white/10"
+            >
+              <LogOut className="size-5" aria-hidden />
               Keluar
-            </Button>
+            </button>
           </form>
         }
       />

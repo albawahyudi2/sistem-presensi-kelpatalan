@@ -101,19 +101,15 @@ export default async function AdminDashboardPage() {
         {cards.map(({ label, value, Icon, bubble }) => (
           <section
             key={label}
-            className="bg-card border-border space-y-3 rounded-2xl border p-5"
+            className="bg-card border-border space-y-2.5 rounded-3xl border p-[18px]"
           >
-            <div className="flex items-center gap-3">
-              <span
-                className={`flex size-11 items-center justify-center rounded-xl ${bubble}`}
-              >
-                <Icon className="size-6" aria-hidden />
-              </span>
-              <p className="text-muted-foreground text-base font-semibold">
-                {label}
-              </p>
-            </div>
-            <p className="text-[32px] leading-none font-bold tabular-nums">
+            <span
+              className={`flex size-10 items-center justify-center rounded-full ${bubble}`}
+            >
+              <Icon className="size-5" aria-hidden />
+            </span>
+            <p className="text-base font-bold">{label}</p>
+            <p className="text-[48px] leading-none font-extrabold tabular-nums">
               {value}
             </p>
             <p className="text-muted-foreground text-sm">
@@ -129,9 +125,9 @@ export default async function AdminDashboardPage() {
       </p>
 
       <h2 className="mt-8 mb-3 text-xl font-bold">Presensi terbaru hari ini</h2>
-      <div className="bg-card border-border overflow-x-auto rounded-2xl border">
+      <div className="bg-card border-border overflow-x-auto rounded-3xl border">
         <table className="w-full">
-          <thead>
+          <thead className="bg-primary-soft">
             <tr className="border-border border-b">
               <th className={th}>Nama</th>
               <th className={th}>Jam</th>

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Clock, IdCard, KeyRound, LogOut, MapPin } from "lucide-react";
+import { Clock, IdCard, LogOut, MapPin } from "lucide-react";
 import { auth } from "@/auth";
 import { logoutPegawai } from "@/app/actions";
 import { ConfirmButton } from "@/components/confirm";
@@ -24,57 +24,63 @@ export default async function AkunPage() {
   const rows = [
     {
       Icon: MapPin,
-      label: locations.length > 1 ? "Lokasi tugas" : "Lokasi tugas",
+      label: "Lokasi tugas",
       value:
         locations.length === 0
           ? "Belum ada lokasi penugasan"
           : locations
-              .map((l) => `${l.name} (area presensi ${l.radius} m)`)
+              .map((l) => `${l.name} · area ${l.radius} m`)
               .join(", "),
     },
     { Icon: IdCard, label: "NIP / ID pegawai", value: user.nip },
     {
       Icon: Clock,
       label: "Jam kerja",
-      value: "Senin–Kamis 07.30–15.30, Jumat 07.30–14.30",
+      value: "Sen–Kam 07.30–15.30\nJum 07.30–14.30",
     },
   ];
 
-  return (
-    <div className="space-y-5">
-      <h1 className="text-[26px] leading-tight font-bold">Akun saya</h1>
+  const outline = buttonVariants({
+    variant: "outline",
+    size: "lg",
+    className: "w-full bg-primary-soft",
+  });
 
-      <section className="bg-card border-border space-y-5 rounded-3xl border p-5">
-        <div className="flex items-center gap-4">
-          <span className="bg-primary-soft text-success flex size-[72px] shrink-0 items-center justify-center rounded-full text-2xl font-bold">
-            {initials}
-          </span>
-          <div className="min-w-0">
-            <p className="text-xl leading-tight font-bold">{user.name}</p>
-            <p className="text-muted-foreground text-lg">{user.position}</p>
-          </div>
+  return (
+    <div className="space-y-4">
+      <section className="bg-primary text-primary-foreground flex flex-col items-center gap-3 rounded-[28px] px-5 py-8 text-center">
+        <span
+          aria-hidden
+          className="bg-primary-soft text-primary flex size-20 items-center justify-center rounded-full text-[40px] font-extrabold"
+        >
+          {initials}
+        </span>
+        <div>
+          <h1 className="text-2xl leading-tight font-extrabold">{user.name}</h1>
+          <p className="mt-1 text-base font-medium">{user.position}</p>
         </div>
+      </section>
+
+      <section className="bg-card border-border rounded-3xl border px-[18px]">
         {rows.map(({ Icon, label, value }) => (
-          <div key={label} className="border-border flex gap-3 border-t pt-4">
-            <Icon className="text-primary mt-1 size-6 shrink-0" aria-hidden />
+          <div
+            key={label}
+            className="border-border flex gap-3 border-b py-4 last:border-b-0"
+          >
+            <Icon className="mt-1 size-6 shrink-0" aria-hidden />
             <div className="min-w-0">
-              <p className="text-muted-foreground text-base">{label}</p>
-              <p className="text-lg break-words">{value}</p>
+              <p className="text-muted-foreground text-base font-medium">
+                {label}
+              </p>
+              <p className="text-lg font-bold break-words whitespace-pre-line">{value}</p>
             </div>
           </div>
         ))}
       </section>
 
       <div className="space-y-3">
-        <Link
-          href="/ganti-password"
-          className={buttonVariants({
-            variant: "outline",
-            size: "lg",
-            className: "w-full",
-          })}
-        >
-          <KeyRound className="size-6" aria-hidden />
+        <Link href="/ganti-password" className={outline}>
+          <IdCard className="size-6" aria-hidden />
           Ganti Password
         </Link>
         <form action={logoutPegawai}>
@@ -85,7 +91,8 @@ export default async function AkunPage() {
             className={buttonVariants({
               variant: "outline",
               size: "lg",
-              className: "w-full",
+              className:
+                "border-danger text-danger hover:bg-danger-soft w-full bg-background",
             })}
           >
             <LogOut className="size-6" aria-hidden />

@@ -110,7 +110,9 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
   ],
   callbacks: {
     ...authConfig.callbacks,
-    async jwt({ token, user, trigger }) {
+    async jwt(params) {
+      const { token, user, trigger } = params;
+      if (!authConfig.callbacks.jwt(params)) return null;
       if (user) {
         token.id = user.id as string;
         token.role = user.role;

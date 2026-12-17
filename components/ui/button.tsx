@@ -9,7 +9,7 @@ const buttonVariants = cva(
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/80",
         outline:
-          "border-2 border-primary bg-card text-primary hover:bg-primary-soft aria-expanded:bg-muted",
+          "border-2 border-border-strong bg-card text-foreground hover:bg-primary-soft aria-expanded:bg-muted",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
@@ -23,7 +23,7 @@ const buttonVariants = cva(
         default: "h-12 gap-2 rounded-xl px-6 text-base",
         xs: "h-6 gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
         sm: "h-10 gap-2 rounded-xl px-4 text-sm",
-        lg: "h-[60px] gap-2.5 rounded-2xl px-8 text-xl",
+        lg: "h-[60px] gap-2.5 rounded-full px-8 text-xl font-extrabold",
         icon: "size-8",
         "icon-xs":
           "size-6 rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",
