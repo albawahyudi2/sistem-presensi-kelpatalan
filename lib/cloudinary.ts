@@ -154,19 +154,34 @@ export async function destroyPhoto(url: string): Promise<boolean> {
   }
 }
 
-// Pemeriksaan wajah di sisi server (deteksi wajah bawaan Cloudinary, gratis).
-// true = ada wajah, false = tidak ada, null = tidak dapat diperiksa (jaringan/batas
-// laju); null tidak boleh menghalangi pegawai.
-export async function hasFaceOnServer(url: string): Promise<boolean | null> {
+// Tanya Cloudinary langsung (Admin API, kredensial server): apakah foto ada di
+// akun kita, kapan diunggah, dan apakah memuat wajah. Satu panggilan untuk semua.
+// exists=false hanya bila Cloudinary menjawab 404; galat lain -> null (tak terjangkau).
+export type PhotoInspection = {
+  exists: boolean;
+  createdAt: Date | null;
+  hasFace: boolean | null;
+} | null;
+
+export async function inspectPhoto(url: string): Promise<PhotoInspection> {
   const ref = parsePhotoUrl(url);
-  if (!ref) return null;
+  if (!ref) return { exists: false, createdAt: null, hasFace: null };
   try {
     const res = (await configureCloudinary().api.resource(ref.publicId, {
       type: ref.type,
       faces: true,
-    })) as { faces?: unknown[] };
-    return Array.isArray(res.faces) ? res.faces.length > 0 : null;
-  } catch {
+    })) as { created_at?: string; faces?: unknown[] };
+    const created = res.created_at ? new Date(res.created_at) : null;
+    return {
+      exists: true,
+      createdAt: created && Number.isFinite(created.getTime()) ? created : null,
+      hasFace: Array.isArray(res.faces) ? res.faces.length > 0 : null,
+    };
+  } catch (e) {
+    const err = e as { http_code?: number; error?: { http_code?: number } };
+    if ((err.error?.http_code ?? err.http_code) === 404) {
+      return { exists: false, createdAt: null, hasFace: null };
+    }
     return null;
   }
 }

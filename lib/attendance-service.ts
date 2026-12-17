@@ -17,11 +17,14 @@ import {
   isTooPerfectAccuracy,
 } from "@/lib/anti-fraud";
 import {
+  PHOTO_MAX_AGE_MS,
   checkPhotoProof,
   cloudinaryEnv,
-  hasFaceOnServer,
+  inspectPhoto,
   isTrustedPhotoUrl,
 } from "@/lib/cloudinary";
+import type { PhotoInspection } from "@/lib/cloudinary";
+import { decidePhotoTrust } from "@/lib/photo-trust";
 import { wibDateKey } from "@/lib/work-time";
 
 export type AttendanceInput = {
@@ -139,17 +142,23 @@ export async function recordAttendance(
   }
 
   const { cloudName, apiSecret: secret } = cloudinaryEnv();
+  let photoInfo: PhotoInspection = null;
   const photoMessage =
     "Foto tidak valid atau sudah kedaluwarsa. Ulangi pengambilan foto.";
   if (input.photoUrl) {
     const owned = isTrustedPhotoUrl(input.photoUrl, userId, cloudName);
-    const proof = owned ? checkPhotoProof(input.photoUrl, secret, now) : null;
-    const trusted = owned && proof === "OK";
+    photoInfo = owned ? await inspectPhoto(input.photoUrl) : null;
+    const verdict = decidePhotoTrust({
+      owned,
+      info: photoInfo,
+      urlProof: checkPhotoProof(input.photoUrl, secret, now),
+      now,
+      maxAgeMs: PHOTO_MAX_AGE_MS,
+    });
+    const trusted = verdict === "OK";
     if (!trusted) {
       // Alasan penolakan dicatat di log server (tanpa rahasia) untuk diagnosis deploy.
-      console.warn(
-        `[presensi] foto ditolak: ${owned ? proof : "URL bukan milik cloud/pegawai ini"}`,
-      );
+      console.warn(`[presensi] foto ditolak: ${verdict}`);
     }
     // Satu foto hanya boleh dipakai satu presensi (cegah pemakaian ulang foto lama).
     const reused =
@@ -267,7 +276,8 @@ export async function recordAttendance(
     // Pemeriksaan klien bisa dilewati; server memeriksa ulang bahwa foto memuat wajah.
     // Hanya menandai (tidak menolak) agar kamera lemah tidak mengunci pegawai.
     if (input.type === "IN" && input.category === "HADIR" && input.photoUrl) {
-      if ((await hasFaceOnServer(input.photoUrl)) === false) {
+      // Hasil deteksi wajah ikut dari pemeriksaan foto di atas (tanpa panggilan baru).
+      if (photoInfo?.hasFace === false) {
         flags.push(FLAG_NO_FACE);
       }
     }
